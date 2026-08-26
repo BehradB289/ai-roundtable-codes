@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ماشین حساب مهندسی پیشرفته</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, sans-serif; }
+        body { background-color: #0f172a; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .calculator-container { background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); width: 320px; }
+        .calculator-display { background: #0f172a; color: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: left; direction: ltr; min-height: 70px; }
+        .history { font-size: 14px; color: #64748b; height: 20px; overflow-x: auto; white-space: nowrap; }
+        .current { font-size: 28px; font-weight: bold; overflow-x: auto; white-space: nowrap; }
+        .calculator-keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .btn { padding: 15px; font-size: 18px; border: none; border-radius: 8px; cursor: pointer; background: #334155; color: #fff; transition: background 0.2s; }
+        .btn:hover { background: #475569; }
+        .btn.op { background: #f59e0b; color: #000; font-weight: bold; }
+        .btn.fn { background: #ef4444; color: #fff; }
+        .btn.equals { background: #10b981; color: #fff; grid-column: span 2; }
+        .zero { grid-column: span 1; }
+    </style>
+</head>
+<body>
+    <main class="calculator-container">
+        <div id="display" class="calculator-display" role="region" aria-label="صفحه نمایش">
+            <div id="history" class="history"></div>
+            <div id="current" class="current">0</div>
+        </div>
+        <div class="calculator-keypad">
+            <button class="btn fn" data-action="clear">C</button>
+            <button class="btn fn" data-action="delete">DEL</button>
+            <button class="btn op" data-action="percent">%</button>
+            <button class="btn op" data-action="divide">÷</button>
+            
+            <button class="btn num">7</button>
+            <button class="btn num">8</button>
+            <button class="btn num">9</button>
+            <button class="btn op" data-action="multiply">×</button>
+            
+            <button class="btn num">4</button>
+            <button class="btn num">5</button>
+            <button class="btn num">6</button>
+            <button class="btn op" data-action="subtract">-</button>
+            
+            <button class="btn num">1</button>
+            <button class="btn num">2</button>
+            <button class="btn num">3</button>
+            <button class="btn op" data-action="add">+</button>
+            
+            <button class="btn num zero">0</button>
+            <button class="btn num" data-action="decimal">.</button>
+            <button class="btn equals" data-action="calculate">=</button>
+        </div>
+    </main>
+    <script>
+        const currentDisplay = document.getElementById('current');
+        const historyDisplay = document.getElementById('history');
+        const buttons = document.querySelectorAll('.btn');
+
+        let currentInput = '0';
+        let historyInput = '';
+        let isCalculated = false;
+
+        // **امنیت:** اجتناب از استفاده ناامن از eval() و پشتیبانی کامل از کاراکترها و درصد
+        function safeEvaluate(fn) {
+            try {
+                // تبدیل عملگرها و محاسبه درصد به صورت تک‌دویی (Unary Percentage) استاندارد
+                const sanitized = fn.replace(/×/g, '*').replace(/÷/g, '/');
+                if (!/^[\d+\-*/().%\s]+$/.test(sanitized)) throw new Error("Invalid Input");
+                
+                // پردازش عبارت‌های درصدی در صورت وجود
+                const processed = sanitized.replace(/(\d+(\.\d+)?)%/g, '($1/100)');
+                
+                return Function('"use strict";return (' + processed + ')')();
+            } catch (e) {
+                return 'خطا';
+            }
+        }
+
+        buttons.forEach(button => {
+            button.addEventListener('click', () => {
+                const value = button.textContent;
+                const action = button.dataset.action;
+
+                // مدیریت وضعیت خطا: بازنشانی خودکار در صورت کلیک جدید روی ماشین‌حساب
+                if (currentInput === 'خطا') {
+                    currentInput = '0';
+                    historyInput = '';
+                }
+
+                if (button.classList.contains('num')) {
+                    if (currentInput === '0' || isCalculated) {
+                        currentInput = value;
+                        isCalculated = false;
+                    } else {
+                        currentInput += value;
+                    }
+                } else if (action === 'decimal') {
+                    if (isCalculated) {
+                        currentInput = '0.';
+                        isCalculated = false;
+                    } else if (!currentInput.includes('.')) {
+                        currentInput += '.';
+                    }
+                } else if (action === 'clear') {
+                    currentInput = '0';
+                    historyInput = '';
+                    isCalculated = false;
+                } else if (action === 'delete') {
+                    if (isCalculated) {
+                        currentInput = '0';
+                        isCalculated = false;
+                    } else {
+                        currentInput = currentInput.length > 1 ? currentInput.slice(0, -1) : '0';
+                    }
+                } else if (action === 'percent') {
+                    // عملگر تک‌دویی درصد روی مقدار جاری
+                    let val = parseFloat(currentInput);
+                    if (!isNaN(val)) {
+                        currentInput = String(val / 100);
+                        isCalculated = true;
+                    }
+                } else if (['add', 'subtract', 'multiply', 'divide'].includes(action)) {
+                    // پشتیبانی از محاسبات زنجیره‌ای
+                    if (historyInput && !isCalculated) {
+                        historyInput += ' ' + currentInput + ' ' + value + ' ';
+                        currentInput = String(safeEvaluate(historyInput.trim().slice(0, -2)));
+                    } else {
+                        historyInput = currentInput + ' ' + value + ' ';
+                    }
+                    isCalculated = false;
+                    currentInput = '0';
+                } else if (action === 'calculate') {
+                    if (!historyInput) return;
+                    let finalExpression = historyInput + currentInput;
+                    let result = safeEvaluate(finalExpression);
+                    
+                    // مدیریت خطاهای ریاضیاتی مانند تقسیم بر صفر
+                    if (result === Infinity || isNaN(result)) {
+                        currentInput = 'خطا';
+                    } else {
+                        currentInput = String(result);
+                    }
+                    
+                    historyInput = finalExpression + ' =';
+                    isCalculated = true;
+                }
+                
+                currentDisplay.textContent = currentInput;
+                historyDisplay.textContent = historyInput;
+            });
+        });
+    </script>
+</body>
+</html>
